@@ -1,0 +1,31 @@
+Here's a checklist for bigint, based on the bugs we found:
+
+## Constructor and type
+- **Use an unsigned type** (`unsigned long` or `unsigned int`) in the constructor. The subject says *unsigned* integer, and a signed `long` lets `-5` in.
+- **The default constructor must give `"0"`**, not an empty string.
+
+## Const-correctness
+- **Mark every operator that doesn't modify `*this` as `const`**: `+`, `<<`, `>>`, and all comparisons. Do it in both the `.hpp` and the `.cpp`.
+- Quick test: `const bigint a(42); a << 2; a + a; a < a;` must all compile.
+- Operators that do modify `*this` (`+=`, `<<=`, `>>=`, `++`) are **not** const and return `bigint&`.
+
+## Right shift (`>>`, `>>=`)
+- **If the shift is at least the number of digits, the result is `"0"`.** It must never be an empty string, and never call `resize()` with a negative value.
+- `123 >> 3` → `0`, and `123 >> 99` → `0`, with no crash.
+
+## Left shift (`<<`, `<<=`)
+- **Shifting `0` gives `0`.** Don't append zeros to `"0"`, or you get `"000"`.
+- Shifting by 0 leaves the number unchanged.
+
+## Leading zeros
+- **Never store leading zeros.** Comparisons that check length first only work if this holds.
+- Every operation's result must be `"0"` or start with a non-zero digit.
+
+## Comparisons
+- Compare by **length first, then the strings**. A plain string comparison is wrong: `"999" > "1000"` as strings.
+- Write `<` and `==` yourself, then build `>`, `<=`, `>=`, `!=` from them so they can't disagree.
+
+## Includes and cleanliness
+- Use `#include <algorithm>` with angle brackets, not quotes.
+- Remove unused includes, like the `<cstdio>` in the middle of the file.
+- Compile with `-Wall -Wextra -Werror -std=c++98`.

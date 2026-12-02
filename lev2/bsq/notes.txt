@@ -1,0 +1,2 @@
+The program has to answer: "What's the largest N such that an N×N block of only empty characters fits on the map, and where is the first one?"
+Them to draw that block using the "full" character ('x').

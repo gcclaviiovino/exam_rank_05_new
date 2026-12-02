@@ -1,0 +1,135 @@
+# vect2 core concepts
+
+This exercise is mostly about **operator overloading** in C++98. Each function in your class shows one of the concepts below.
+
+---
+
+## 1. Orthodox Canonical Form
+```cpp
+vect2();                              // default constructor → {0, 0}
+vect2(int x, int y);                  // parameterized constructor
+vect2(const vect2& other);            // copy constructor
+vect2 &operator=(const vect2& other); // copy assignment
+~vect2();                             // destructor
+```
+42 requires these four in every C++ class (default constructor, copy constructor, assignment, destructor).
+
+- The **copy constructor** creates a *new* object from an existing one: `vect2 v4 = v2;` or `vect2 v3(v2);`.
+- **Assignment** overwrites an object that *already exists*: `v2 = v3;`. The `if (this != &other)` check guards against self-assignment (`a = a`). With two ints it's harmless either way, but it's good practice.
+- It returns `vect2&` (a reference to `*this`) so assignments can be chained: `a = b = c`.
+
+---
+
+## 2. Arithmetic operators: return a NEW object
+```cpp
+vect2 operator+(const vect2& other) const;
+vect2 operator-(const vect2& other) const;
+vect2 operator*(int num) const;
+```
+`a + b` must **not** change `a` or `b`, just as `3 + 4` doesn't change 3.
+
+Three rules follow from that:
+- **Return by value** (`vect2`, not `vect2&`). The result is a new temporary, and returning a reference to a local variable would leave a dangling reference.
+- **`const` at the end** means "this method doesn't modify `*this`", so it also works on `const vect2` objects such as `v3`.
+- **`const vect2& other`**: pass by reference to avoid a copy, and as const because you only read it.
+
+`a + b` is translated by the compiler to `a.operator+(b)`.
+
+---
+
+## 3. Compound assignment: MODIFY and return a reference
+```cpp
+vect2 &operator+=(const vect2& other);
+vect2 &operator-=(const vect2& other);
+vect2 &operator*=(int num);
+```
+These do the opposite of section 2: they **change `*this`**, so:
+- **no `const`** at the end
+- **return `vect2&`** (`*this`), which makes `v2 += v2 += v3` work, because the inner `+=` returns the real `v2` and the outer one uses it.
+
+Your implementation reuses the operators from section 2:
+```cpp
+*this = *this + other;   // compute a new vector, then assign it to me
+```
+
+---
+
+## 4. Scalar multiplication on both sides (commutativity)
+```cpp
+v3 * 2   // → v3.operator*(2)       member function: works
+3 * v2   // → 3.operator*(v2) ???   int is not a class!
+```
+For `3 * v2` the left operand is an `int`, and a member function can't be added to `int`. So you need a **non-member (free) function**:
+```cpp
+vect2 operator*(int num, const vect2& v) { return v * num; }
+```
+It sits outside the class and simply swaps the arguments, then calls the member version.
+
+---
+
+## 5. Unary minus
+```cpp
+vect2 operator-() const;     // -v  (no argument = unary)
+```
+- **Binary** `-` takes one parameter (`a - b`), and **unary** `-` takes none (`-a`).
+- It behaves like `+` in section 2: return a **new** vector and leave the original alone. This is the bug from my previous review: your version modifies `x` and `y`.
+
+---
+
+## 6. Increment and decrement: prefix vs postfix
+```cpp
+vect2 &operator++();     // ++v  prefix
+vect2  operator++(int);  // v++  postfix (the int is a fake "tag" parameter)
+```
+C++ needs a way to tell the two versions apart, so the **dummy `int`** parameter marks the postfix version. It is never used.
+
+| | Prefix `++v` | Postfix `v++` |
+|---|---|---|
+| Does | increment, then return itself | save a copy, increment, return the **old** copy |
+| Returns | `vect2&` (the object itself) | `vect2` (a copy, because the old value no longer exists in the object) |
+
+```cpp
+vect2 vect2::operator++(int) {
+    vect2 tmp = *this;   // save old value
+    ++(*this);           // increment
+    return tmp;          // return old value
+}
+```
+That's why `std::cout << v4++` prints `{1, 2}` while `v4` becomes `{2, 3}`.
+
+---
+
+## 7. `operator[]`: two versions (const and non-const)
+```cpp
+int  operator[](int i) const;  // read only, works on const objects
+int &operator[](int i);        // read and write
+```
+- `v1[1] = 12;` needs to **write**, so it must return `int&`, a reference to the real `y`.
+- `v3[1]` on a `const vect2` can only call const methods, so a **const overload** is needed. It returns a copy (or `const int&`).
+
+The compiler picks the version based on whether the object is const. No bounds checking is required: anything other than 0 returns `y`.
+
+---
+
+## 8. `operator<<`: printing
+```cpp
+std::ostream &operator<<(std::ostream &os, const vect2& v) {
+    os << "{" << v[0] << ", " << v[1] << "}";
+    return os;
+}
+```
+- It must be a **non-member function**, for the same reason as `3 * v` in section 4: the left operand is `std::cout`, an `ostream`, not your class.
+- It **returns `std::ostream&`** so output can be chained: `cout << a << b << endl` is really `((cout << a) << b) << endl`.
+- **No `std::endl` inside**: the subject says `cout << v << endl` must match the manual print, so the caller adds the newline.
+- It can't reach the private `x` and `y` directly, so it uses getters or `v[0]` and `v[1]`. You could also declare it a `friend` instead.
+
+---
+
+## 9. Comparison
+```cpp
+bool operator==(const vect2& other) const;
+bool operator!=(const vect2& other) const { return !(*this == other); }
+```
+Both components must be equal. A common habit is to write `!=` in terms of `==`, so there's only one place where the comparison logic lives.
+
+---
